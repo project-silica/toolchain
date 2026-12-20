@@ -1,3 +1,4 @@
+mod link;
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -153,8 +154,9 @@ fn probe(dir: &Path, compiler: &Path, rust: bool, target: &str, machine: u16) ->
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    if args.len() != 4 {
-        eprintln!("usage: silica-qualify CLANG LLVM_SOURCE RUSTC RUST_SOURCE");
+    let link = args.len() == 5 && args[4] == "--link";
+    if args.len() != 4 && !link {
+        eprintln!("usage: silica-qualify CLANG LLVM_SOURCE RUSTC RUST_SOURCE [--link]");
         return ExitCode::FAILURE;
     }
     let mut failed = false;
@@ -182,7 +184,14 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let dir = Scratch(path);
-            failed |= report(probe(&dir.0, compiler, rust, &target, machine), &target);
+            let result = probe(&dir.0, compiler, rust, &target, machine);
+            if result.is_ok() && link && rust && arch != "riscv64" {
+                failed |= report(
+                    link::mixed(Path::new(&args[0]), &dir.0, &target),
+                    &format!("{target} mixed link"),
+                );
+            }
+            failed |= report(result, &target);
         }
     }
     if failed {

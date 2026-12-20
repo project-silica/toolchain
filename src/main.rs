@@ -187,7 +187,7 @@ fn main() -> ExitCode {
             let result = probe(&dir.0, compiler, rust, &target, machine);
             if result.is_ok() && link && rust && arch != "riscv64" {
                 failed |= report(
-                    link::mixed(Path::new(&args[0]), &dir.0, &target),
+                    link::mixed(Path::new(&args[0]), compiler, &dir.0, &target, machine),
                     &format!("{target} mixed link"),
                 );
             }

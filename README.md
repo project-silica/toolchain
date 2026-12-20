@@ -18,8 +18,11 @@ Rust needs a matching core library for each target. CI tests the verifier
 itself. A successful compiler audit alone cannot establish sysroot integrity,
 linker correctness, guest execution or a reproducible bootstrap.
 
-Append `--link` with complete x86-64 and Arm64 sysroots. This uses
-`clang++` and `llvm-readelf` beside Clang. It links each Rust object into
-a C++ PIE using thread-local storage and checks the interpreter, direct
-dependencies, eager binding, RELRO and segment permissions. This check
-does not execute the resulting binaries or inspect transitive dependencies.
+Append `--link` with complete x86-64 and Arm64 sysroots. The audit checks
+the interpreter and every shared library in the mixed Rust/C++ PIE's runtime
+graph against the expected SONAMEs and dependencies, using ELF64 program
+headers. It checks the machine, stack and load permissions, eager binding,
+RELRO presence and PIE TLS. The libraries and linker aliases in the Clang
+sysroot must match Rust's self-contained copies byte for byte. This does
+not establish the provenance of the library contents or exercise the guest
+loader. Run guest tests separately.

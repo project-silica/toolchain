@@ -96,20 +96,28 @@ fn mapped<'a>(loads: &[Load<'a>], addr: u64, len: u64) -> Result<&'a [u8], Strin
     Ok(result)
 }
 
+enum Image<'a> {
+    Task,
+    Pie,
+    Library(&'a str, &'a [&'a str]),
+}
+
 // Follow program headers like the loader. Section headers may be stripped or
 // point to a different table from the one used at runtime.
-fn inspect(file: &[u8], machine: u16, name: Option<&str>, expected: &[&str]) -> Check {
+fn inspect(file: &[u8], machine: u16, image: Image<'_>) -> Check {
     let h = bytes(file, 0, 64)?;
+    let elf_type = if matches!(image, Image::Task) { 2 } else { 3 };
     if &h[..8] != b"\x7fELF\x02\x01\x01\0"
-        || half(h, 16) != 3
+        || half(h, 16) != elf_type
         || half(h, 18) != machine
         || half(h, 54) != 56
     {
-        return Err("wrong ELF64 shared object header".into());
+        return Err("wrong ELF64 header".into());
     }
     let headers = bytes(file, word(h, 32), 56 * u64::from(half(h, 56)))?;
     let mut loads = Vec::new();
     let mut end = 0;
+    let mut entry_in_code = false;
     let mut table = None;
     let (mut interp, mut stack, mut relro, mut tls) = (false, false, false, false);
     for p in headers.as_chunks::<56>().0 {
@@ -126,6 +134,8 @@ fn inspect(file: &[u8], machine: u16, name: Option<&str>, expected: &[&str]) -> 
                     return Err("overlapping or unordered LOAD".into());
                 }
                 end = addr.checked_add(word(p, 40)).ok_or("LOAD overflow")?;
+                entry_in_code |=
+                    flags & 1 != 0 && (addr..addr + word(p, 32)).contains(&word(h, 24));
                 loads.push(Load { addr, data });
             }
             2 => {
@@ -150,7 +160,22 @@ fn inspect(file: &[u8], machine: u16, name: Option<&str>, expected: &[&str]) -> 
             _ => (),
         }
     }
-    if !stack || !relro || interp != name.is_none() || (interp && !tls) {
+    let (name, expected) = match image {
+        Image::Task => {
+            if !stack
+                || interp
+                || table.is_some()
+                || !entry_in_code
+                || loads.first().map(|l| l.addr) != Some(0x400000)
+            {
+                return Err("invalid freestanding task layout".into());
+            }
+            return Ok(());
+        }
+        Image::Pie => (None, LIBS.as_slice()),
+        Image::Library(name, imports) => (Some(name), imports),
+    };
+    if !stack || !relro || interp != name.is_none() || (interp && (!tls || !entry_in_code)) {
         return Err("invalid stack, RELRO, interpreter or TLS".into());
     }
     let (addr, table) = table.ok_or("missing DYNAMIC")?;
@@ -186,6 +211,36 @@ fn read(root: &Path, name: &str) -> Result<Vec<u8>, String> {
     fs::read(&file).map_err(|e| format!("{file:?}: {e}"))
 }
 
+pub fn task(rustc: &Path, dir: &Path, target: &str, machine: u16) -> Check {
+    let exe = dir.join("raw.elf");
+    let args = output(
+        Command::new(rustc)
+            .args([
+                "--target",
+                target,
+                "-Cpanic=abort",
+                "-Crelocation-model=static",
+                "-Zlink-native-libraries=no",
+                "-Clink-arg=--image-base=0x400000",
+                "--print",
+                "link-args",
+                "raw.rs",
+                "-o",
+            ])
+            .arg(&exe),
+    )?;
+    for forbidden in ["crt1.o", "crti.o", "crtn.o", "\"-lc\"", "ld-silica.so"] {
+        if args.contains(forbidden) {
+            return Err(format!("unexpected task linker input {forbidden}"));
+        }
+    }
+    inspect(
+        &fs::read(exe).map_err(|e| e.to_string())?,
+        machine,
+        Image::Task,
+    )
+}
+
 pub fn mixed(clang: &Path, rustc: &Path, dir: &Path, target: &str, machine: u16) -> Check {
     let exe = dir.join("mixed.elf");
     let root = clang
@@ -203,7 +258,8 @@ pub fn mixed(clang: &Path, rustc: &Path, dir: &Path, target: &str, machine: u16)
     let rust = Path::new(rust.trim()).join("self-contained");
     for (name, expected) in RUNTIMES {
         let data = read(&lib, name)?;
-        inspect(&data, machine, Some(name), expected).map_err(|e| format!("{name}: {e}"))?;
+        inspect(&data, machine, Image::Library(name, expected))
+            .map_err(|e| format!("{name}: {e}"))?;
         if let Some(alias) = name.strip_suffix(".1") {
             if read(&lib, alias)? != data || read(&rust, alias)? != data {
                 return Err(format!("linker input differs: {alias}"));
@@ -226,8 +282,7 @@ pub fn mixed(clang: &Path, rustc: &Path, dir: &Path, target: &str, machine: u16)
     inspect(
         &fs::read(exe).map_err(|e| e.to_string())?,
         machine,
-        None,
-        &LIBS,
+        Image::Pie,
     )
 }
 
@@ -283,6 +338,31 @@ mod tests {
     }
 
     #[test]
+    fn raw_task_entry_must_be_executable_file_data() {
+        let mut file = [0u8; 192];
+        file[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\0");
+        file[16] = 2;
+        file[18] = 62;
+        file[24..32].copy_from_slice(&0x4000b0_u64.to_le_bytes());
+        file[32] = 64;
+        file[54] = 56;
+        file[56] = 2;
+        file[64] = 1;
+        file[68] = 5;
+        file[80..88].copy_from_slice(&0x400000_u64.to_le_bytes());
+        file[96] = 192;
+        file[104] = 224;
+        file[120..124].copy_from_slice(&0x6474e551_u32.to_le_bytes());
+        file[124] = 6;
+        assert!(inspect(&file, 62, Image::Task).is_ok());
+        for (offset, bad) in [(16, 3), (18, 183), (24, 192), (68, 4), (68, 7), (124, 7)] {
+            let mut other = file;
+            other[offset] = bad;
+            assert!(inspect(&other, 62, Image::Task).is_err());
+        }
+    }
+
+    #[test]
     fn malformed_program_headers_fail_closed() {
         let mut file = [0u8; 120];
         file[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\0");
@@ -293,11 +373,11 @@ mod tests {
         file[56] = 1;
         file[64] = 1;
         for i in 0..file.len() {
-            assert!(inspect(&file[..i], 62, None, &LIBS).is_err());
+            assert!(inspect(&file[..i], 62, Image::Pie).is_err());
         }
         file[72..80].fill(255);
-        assert!(inspect(&file, 62, None, &LIBS).is_err());
+        assert!(inspect(&file, 62, Image::Pie).is_err());
         file[32..40].fill(255);
-        assert!(inspect(&file, 62, None, &LIBS).is_err());
+        assert!(inspect(&file, 62, Image::Pie).is_err());
     }
 }

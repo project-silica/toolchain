@@ -26,3 +26,8 @@ RELRO presence and PIE TLS. The libraries and linker aliases in the Clang
 sysroot must match Rust's self-contained copies byte for byte. This does
 not establish the provenance of the library contents or exercise the guest
 loader. Run guest tests separately.
+
+The same `--link` run also builds a freestanding entry-point probe for all
+three architectures. It requires a static executable based at 0x400000,
+an entry in file-backed executable memory, a non-executable stack and no
+C runtime, interpreter or dynamic table. This is a link test only.

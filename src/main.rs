@@ -185,6 +185,12 @@ fn main() -> ExitCode {
             }
             let dir = Scratch(path);
             let result = probe(&dir.0, compiler, rust, &target, machine);
+            if result.is_ok() && link && rust {
+                failed |= report(
+                    link::task(compiler, &dir.0, &target, machine),
+                    &format!("{target} freestanding link"),
+                );
+            }
             if result.is_ok() && link && rust && arch != "riscv64" {
                 failed |= report(
                     link::mixed(Path::new(&args[0]), compiler, &dir.0, &target, machine),

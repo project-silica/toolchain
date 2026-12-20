@@ -6,7 +6,7 @@ use std::{
 };
 
 type Check = Result<(), String>;
-const ARCHES: [(&str, u16); 3] = [("x86_64", 62), ("aarch64", 183), ("riscv64", 243)];
+const ARCHES: [(&str, u16); 3] = [("amd64", 62), ("aarch64", 183), ("riscv64", 243)];
 
 fn output(cmd: &mut Command) -> Result<String, String> {
     let r = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
@@ -39,7 +39,11 @@ fn revision(repo: &str, version: &str, rust: bool) -> Check {
 
 fn identity(config: &str, rust: bool) -> Check {
     if rust {
-        for flag in ["target_os=\"silica\"", "target_vendor=\"projectsilica\""] {
+        for flag in [
+            "target_os=\"silica\"",
+            "target_vendor=\"projectsilica\"",
+            "target_pointer_width=\"64\"",
+        ] {
             if !config.lines().any(|l| l == flag) {
                 return Err(format!("missing {flag}"));
             }
@@ -51,8 +55,18 @@ fn identity(config: &str, rust: bool) -> Check {
             return Err("foreign Rust family".into());
         }
     } else {
-        if !config.lines().any(|l| l == "#define __silica__ 1") {
-            return Err("missing __silica__".into());
+        for flag in [
+            "__silica__ 1",
+            "__SIZEOF_POINTER__ 8",
+            "__SIZEOF_LONG__ 8",
+            "__LP64__ 1",
+        ] {
+            if !config
+                .lines()
+                .any(|l| l.strip_prefix("#define ") == Some(flag))
+            {
+                return Err(format!("missing {flag}"));
+            }
         }
         for name in config
             .lines()
@@ -101,7 +115,14 @@ fn probe(dir: &Path, compiler: &Path, rust: bool, target: &str, machine: u16) ->
     let config = if rust {
         let targets = output(Command::new(compiler).args(["--print", "target-list"]))?;
         if !targets.lines().any(|t| t == target)
-            || targets.lines().any(|t| t.ends_with("-unknown-silica"))
+            || targets
+                .lines()
+                .filter(|t| t.split('-').nth(2) == Some("silica"))
+                .any(|t| {
+                    !ARCHES
+                        .iter()
+                        .any(|(arch, _)| t == format!("{arch}-projectsilica-silica"))
+                })
         {
             return Err("missing built-in target or provisional Silica target registered".into());
         }
@@ -212,10 +233,14 @@ mod tests {
     use super::*;
     #[test]
     fn reject_foreign() {
-        let macros = "#define __silica__ 1";
+        let macros = "#define __silica__ 1\n#define __SIZEOF_POINTER__ 8\n#define __SIZEOF_LONG__ 8\n#define __LP64__ 1";
+        assert!(identity(&macros.replace("POINTER__ 8", "POINTER__ 4"), false).is_err());
+        assert!(identity(&macros.replace("LONG__ 8", "LONG__ 4"), false).is_err());
         assert!(identity(macros, false).is_ok());
         assert!(identity(&format!("{macros}\n#define __unix__ 1"), false).is_err());
-        let cfg = "target_os=\"silica\"\ntarget_vendor=\"projectsilica\"";
+        let cfg =
+            "target_os=\"silica\"\ntarget_vendor=\"projectsilica\"\ntarget_pointer_width=\"64\"";
+        assert!(identity(&cfg.replace("64", "32"), true).is_err());
         assert!(identity(cfg, true).is_ok());
         assert!(identity(&cfg.replace("projectsilica", "unknown"), true).is_err());
         assert!(identity(&format!("{cfg}\nunix"), true).is_err());

@@ -31,3 +31,49 @@ The same `--link` run also builds a freestanding entry-point probe for all
 three architectures. It requires a static executable based at 0x400000,
 an entry in file-backed executable memory, a non-executable stack and no
 C runtime, interpreter or dynamic table. This is a link test only.
+
+## Host bootstrap SDK
+
+The build host runs the compilers in this archive. The generated programs
+target Silica. Self-hosting requires a separate guest toolchain.
+
+From a clean workshop on an AMD64 host, acquire and check the sources,
+then build both hosted targets and the freestanding RISC-V libraries.
+
+```sh
+./bootstrap.sh --toolchain
+./tools/pin.sh --toolchain --check
+./tools/toolchain.sh --arch all
+./tools/test.sh --fresh --arch all --guest hosted --guest toolchain
+```
+
+Maintainers can also dispatch `bootstrap.yml` on toolchain main with
+the full workshop commit. The workshop commit must be on workshop main
+and pin that exact toolchain revision. The workflow builds LLVM, Clang
+and LLD, then Rust and the target runtimes. A clean runner checks every
+file and link after relocation, repeats the compiler audit and runs the
+AMD64 and Arm64 guests. A separate job attests the tested archive and
+publishes a prerelease tagged with the workshop revision.
+
+To check a published build, start in the corresponding clean workshop
+after the first two commands above. Use GitHub CLI with attestation support
+and GNU tar with zstd. Check the signer and both source revisions before
+running any program in the archive.
+
+```sh
+set -eu
+repo=project-silica/toolchain
+revision=$(git rev-parse HEAD)
+source=$(git -C toolchain rev-parse HEAD)
+dir=$(mktemp -d "$PWD/target/bootstrap.XXXXXX")
+gh release download "bootstrap-$revision" --repo "$repo" --dir "$dir"
+archive=$dir/silica-bootstrap.tar.zst
+gh attestation verify "$archive" --bundle "$dir/provenance.jsonl" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/bootstrap.yml" --deny-self-hosted-runners \
+  --source-ref refs/heads/main --source-digest "$source"
+tar --zstd --no-same-owner --same-permissions -C "$dir" -xf "$archive"
+./toolchain/ci/sdk.sh check "$PWD" "$dir"
+```
+
+The unpacked files stay in the private directory. This verification
+leaves the active rustup toolchain and installed sysroots in place.

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Require real installed tools and a complete guest report for both ABIs.
+set -euo pipefail
+test "${GITHUB_ACTIONS:-}" = true
+test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+uid=$(id -u)
+test "$uid" != 0
+test -c /dev/kvm
+# Host provisioning follows the workshop's KVM rule. Reopening the
+# device under udev must retain access for the runner and the KVM group.
+sudo mkdir -p /run/udev/rules.d
+rule=/run/udev/rules.d/99-silica-kvm.rules
+printf 'SUBSYSTEM=="misc", KERNEL=="kvm", OWNER:="%s", MODE:="0660"\n' "$uid" | sudo tee "$rule"
+sudo udevadm verify "$rule"
+sudo udevadm control --reload
+sudo udevadm trigger --action=change --settle /dev/kvm
+test "$(stat -c %u /dev/kvm)" = "$uid"
+test -r /dev/kvm
+test -w /dev/kvm
+export SILICA_REQUIRE_KVM=1
+./tools/init.sh
+ci=$(cd "$(dirname "$0")" && pwd -P)
+./tools/test.sh --fresh --arch all --guest hosted --guest toolchain
+reports=(target/runs/test.*/results.tsv)
+test "${#reports[@]}" -eq 1
+awk -f "$ci/guests.awk" "${reports[0]}"

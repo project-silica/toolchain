@@ -26,7 +26,11 @@ sudo apt-get install -qq -y --no-install-recommends "${pkgs[@]}"
 # Keep the initial compiler and Cargo explicit, including in workspaces
 # without a rust-toolchain.toml. Rust's own stage zero comes from src/stage0.
 channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' system/rust-toolchain.toml)
-rustup toolchain install "${channel:?missing bootstrap channel}" --profile minimal --component rust-src,clippy,rustfmt,miri,llvm-tools
+rustup toolchain install "${channel:?missing bootstrap channel}" --profile minimal --component rust-src,clippy,rustfmt,llvm-tools
+# Miri exists in nightly Rust only: the one os names, or the workspace's own
+# where that is a nightly.
+nightly=$(sed -n 's/^nightly *= *"\([^"]*\)".*/\1/p' os/manifest.toml)
+rustup toolchain install "${nightly:-$channel}" --profile minimal --component rust-src,miri
 rustup override set "$channel"
 rustc -vV
 cargo -V

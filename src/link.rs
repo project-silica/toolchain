@@ -220,7 +220,7 @@ pub fn task(rustc: &Path, dir: &Path, target: &str, machine: u16) -> Check {
                 target,
                 "-Cpanic=abort",
                 "-Crelocation-model=static",
-                "-Zlink-native-libraries=no",
+                "-Clink-self-contained=no",
                 "-Clink-arg=--image-base=0x400000",
                 "--print",
                 "link-args",

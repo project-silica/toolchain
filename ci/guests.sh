@@ -22,7 +22,13 @@ test -w /dev/kvm
 export SILICA_REQUIRE_KVM=1
 ./tools/init.sh
 ci=$(cd "$(dirname "$0")" && pwd -P)
-./tools/test.sh --fresh --arch "$arch" --guest hosted --guest toolchain
+case "$arch" in
+  amd64) guests=(--guest hosted --guest toolchain) ;;
+  # Arm's alone have names of their own: `--arch all` is both.
+  aarch64) guests=(--arch all --guest hosted_aarch64 --guest toolchain_aarch64) ;;
+  *) echo "no guests for $arch" >&2; exit 2 ;;
+esac
+./tools/test.sh --fresh "${guests[@]}"
 reports=(target/runs/test.*/results.tsv)
 test "${#reports[@]}" -eq 1
 awk -v arch="$arch" -f "$ci/guests.awk" "${reports[0]}"

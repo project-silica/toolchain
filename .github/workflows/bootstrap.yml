@@ -73,10 +73,18 @@ jobs:
           compression-level: 0
           retention-days: 2
   guests:
-    name: Verify a relocated SDK on AMD64 and Arm64
+    name: Verify a relocated SDK on ${{ matrix.arch }}
     needs: sdk
-    # Not the release it was built on: the one the hosted checks use it on.
-    runs-on: ubuntu-26.04
+    # On both releases of Ubuntu: the one it was built on, and the one the
+    # hosted checks use it on. The Arm64 firmware of 26.04 (edk2 2025.11)
+    # never leaves its own set-up on QEMU's `max` processor.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-26.04 }
+          - { arch: aarch64, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +93,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: silica-bootstrap
-      - run: ./ci/build.sh guests
+      - run: ./ci/build.sh guests ${{ matrix.arch }}
+      # What the guests said is the only way to tell why one failed.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest-logs-${{ matrix.arch }}
+          path: workshop/target/logs
+          if-no-files-found: ignore
+          retention-days: 7
 
   publish:
     name: Attest and publish the verified bootstrap

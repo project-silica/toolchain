@@ -19,6 +19,7 @@ test "$(git -C toolchain rev-parse HEAD)" = "$GITHUB_SHA"
 df -h .
 pkgs=(cmake ninja-build zstd jq)
 if [ "$stage" = guests ]; then
+  arch=${2:?architecture of the guests}
   pkgs+=(qemu-system qemu-system-gui ovmf qemu-efi-aarch64 mtools socat swtpm dosfstools exfatprogs e2fsprogs xorriso)
 else
   pkgs+=(clang-18 lld-18 zlib1g-dev libzstd-dev)
@@ -75,7 +76,7 @@ case "$stage" in
     "$ci/sdk.sh" check "$ws" "$base/relocated"
     mv "$base/relocated/sdk"/{llvm-silica,native-rust,sysroot-*-projectsilica-silica} target/
     rustup toolchain link silica-native "$ws/target/native-rust/current"
-    "$ci/guests.sh"
+    "$ci/guests.sh" "$arch"
     ;;
   *) echo "unknown stage $stage" >&2; exit 2 ;;
 esac

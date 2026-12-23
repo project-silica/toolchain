@@ -46,20 +46,30 @@ mkfifo "$sdk/fifo"
 reject fifo
 echo 'SDK inventory tests passed'
 
-# A passing total cannot substitute for a missing test. Check both
-# architectures, and reject a failure, a skip or duplicate results.
-for suite in system.amd64 system.aarch64; do
+# A passing total cannot substitute for a missing test. Check each
+# architecture, and reject a failure, a skip or duplicate results, and the
+# other architecture's.
+verify() { awk -v arch="$1" -f "$ci/guests.awk" "$2"; }
+for arch in amd64 aarch64; do
   for test in hosted_{std_net,std,c,net,fault.{declined,inherited,breakpoint}} \
       toolchain_{macros,search_paths,cmake,build,elf,cxx_dyn,c_static_pie,zero_cap,idlc,process,pkgmake,sdk}; do
-    printf 'pass\t%s\t%s\t\n' "$suite" "$test"
+    printf 'pass\tsystem.%s\t%s\t\n' "$arch" "$test"
+  done >"$tmp/results.$arch"
+done
+for arch in amd64 aarch64; do
+  verify "$arch" "$tmp/results.$arch"
+  for edit in '1s/pass/fail/' '2s/pass/skipped/' '3p' 's/toolchain_process/other/' '4d' '1s/system/other/' d; do
+    sed "$edit" "$tmp/results.$arch" >"$tmp/invalid"
+    if verify "$arch" "$tmp/invalid" 2>"$tmp/error"; then
+      echo "accepted invalid results ($arch, $edit)" >&2
+      exit 1
+    fi
   done
-done >"$tmp/results"
-verify() { awk -f "$ci/guests.awk" "$1"; }
-verify "$tmp/results"
-for edit in '1s/pass/fail/' '2s/pass/skipped/' '3p' '/amd64/s/toolchain_process/other/' '/aarch64/d' '1s/system/other/'; do
-  sed "$edit" "$tmp/results" >"$tmp/invalid"
-  if verify "$tmp/invalid" 2>"$tmp/error"; then
-    echo "accepted invalid results ($edit)" >&2
+done
+for wrong in "amd64 aarch64" "aarch64 amd64" "all amd64" "'' amd64"; do
+  read -r arch other <<<"$wrong"
+  if verify "$arch" "$tmp/results.$other" 2>"$tmp/error"; then
+    echo "accepted $other results as $arch" >&2
     exit 1
   fi
 done

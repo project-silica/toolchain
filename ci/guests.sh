@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Require real installed tools and a complete guest report for both ABIs.
+# Require real installed tools and a complete guest report for one ABI.
+#   guests.sh amd64|aarch64
 set -euo pipefail
+arch=${1:?architecture}
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 uid=$(id -u)
@@ -20,7 +22,7 @@ test -w /dev/kvm
 export SILICA_REQUIRE_KVM=1
 ./tools/init.sh
 ci=$(cd "$(dirname "$0")" && pwd -P)
-./tools/test.sh --fresh --arch all --guest hosted --guest toolchain
+./tools/test.sh --fresh --arch "$arch" --guest hosted --guest toolchain
 reports=(target/runs/test.*/results.tsv)
 test "${#reports[@]}" -eq 1
-awk -f "$ci/guests.awk" "${reports[0]}"
+awk -v arch="$arch" -f "$ci/guests.awk" "${reports[0]}"

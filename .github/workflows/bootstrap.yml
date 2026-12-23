@@ -75,7 +75,8 @@ jobs:
   guests:
     name: Verify a relocated SDK on AMD64 and Arm64
     needs: sdk
-    runs-on: ubuntu-24.04
+    # Not the release it was built on: the one the hosted checks use it on.
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -17,9 +17,11 @@ git checkout --quiet --detach "$WORKSHOP_REVISION"
 test "$(git -C toolchain rev-parse HEAD)" = "$GITHUB_SHA"
 ./tools/pin.sh --toolchain --check
 df -h .
-pkgs=(cmake ninja-build zstd clang-18 lld-18 jq libxml2-dev zlib1g-dev libzstd-dev)
+pkgs=(cmake ninja-build zstd jq)
 if [ "$stage" = guests ]; then
   pkgs+=(qemu-system qemu-system-gui ovmf qemu-efi-aarch64 mtools socat swtpm dosfstools exfatprogs e2fsprogs xorriso)
+else
+  pkgs+=(clang-18 lld-18 zlib1g-dev libzstd-dev)
 fi
 sudo apt-get update -qq -o Acquire::Retries=3
 sudo apt-get install -qq -y --no-install-recommends "${pkgs[@]}"

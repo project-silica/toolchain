@@ -44,6 +44,7 @@ case "$mode" in
   *) echo "expected create or check" >&2; exit 2 ;;
 esac
 
+"$ci/needs.sh" "$sdk"
 unset LD_LIBRARY_PATH LIBRARY_PATH CPATH CPLUS_INCLUDE_PATH RUSTFLAGS RUSTC_WRAPPER
 (cd "$rust" && sha256sum --quiet -c SHA256SUMS && find . -type l -printf '%P\t%l\n' | sort | cmp - SYMLINKS)
 for tool in rustc clippy-driver cargo-clippy; do "$rust/bin/$tool" --version; done

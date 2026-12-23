@@ -64,3 +64,19 @@ for edit in '1s/pass/fail/' '2s/pass/skipped/' '3p' '/amd64/s/toolchain_process/
   fi
 done
 echo 'SDK guest report tests passed'
+
+# What the SDK's programs need from the machine is checked by name.
+mkdir -p "$tmp/host/llvm-silica/bin" "$tmp/host/native-rust/current/lib"
+cc=${CC:-cc}
+lib() { echo 'int f(void) { return 0; }' | "$cc" -shared -fPIC -Wl,-soname,"$2" -x c - -o "$1"; }
+prog() { echo 'int f(void); int main(void) { return f(); }' | "$cc" -x c - -x none "$1" -o "$tmp/host/llvm-silica/bin/tool"; }
+echo '#!/bin/sh' >"$tmp/host/llvm-silica/bin/script"
+if "$ci/needs.sh" "$tmp/host" 2>"$tmp/error"; then echo 'accepted an SDK with no program' >&2; exit 1; fi
+lib "$tmp/host/native-rust/current/lib/libours.so.1" libours.so.1
+prog "$tmp/host/native-rust/current/lib/libours.so.1"
+"$ci/needs.sh" "$tmp/host"
+lib "$tmp/libtheirs.so.2" libtheirs.so.2
+prog "$tmp/libtheirs.so.2"
+if "$ci/needs.sh" "$tmp/host" 2>"$tmp/error"; then echo 'accepted a library of the build machine' >&2; exit 1; fi
+grep -q 'llvm-silica/bin/tool needs libtheirs.so.2' "$tmp/error"
+echo 'SDK library tests passed'

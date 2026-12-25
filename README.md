@@ -21,7 +21,8 @@ linker correctness, guest execution or a reproducible bootstrap.
 Append `--link` with complete AMD64 and Arm64 sysroots. The audit checks
 the interpreter and every shared library in the mixed Rust/C++ PIE's runtime
 graph against the expected SONAMEs and dependencies, using ELF64 program
-headers. It checks the machine, stack and load permissions, eager binding,
+headers. It links the program twice: with `-pie`, and with no option, which must
+give a static PIE that names no interpreter and no library. It checks the machine, stack and load permissions, eager binding,
 RELRO presence and PIE TLS. The libraries and linker aliases in the Clang
 sysroot must match Rust's self-contained copies byte for byte. This does
 not establish the provenance of the library contents or exercise the guest

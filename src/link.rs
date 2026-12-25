@@ -53,9 +53,12 @@ fn dynamic(table: &[u8], strings: &[u8], name: Option<&str>, expected: &[&str]) 
                 if seen.len() != expected.len() || soname != name {
                     return Err(format!("unexpected SONAME {soname:?} or imports {seen:?}"));
                 }
-                if !matches!(flags, Some(8 | 10))
-                    || flags1 != Some(if name.is_none() { 0x08000001 } else { 1 })
-                {
+                let right = match (name, expected) {
+                    (Some(_), _) => matches!(flags, Some(8 | 10)) && flags1 == Some(1),
+                    (None, []) => flags.is_none() && flags1 == Some(0x08000000),
+                    (None, _) => matches!(flags, Some(8 | 10)) && flags1 == Some(0x08000001),
+                };
+                if !right {
                     return Err(format!("unexpected dynamic flags {flags:?} {flags1:?}"));
                 }
                 return Ok(());
@@ -95,6 +98,7 @@ fn mapped<'a>(loads: &[Load<'a>], addr: u64, len: u64) -> Result<&'a [u8], Strin
 
 enum Image<'a> {
     Task,
+    Static,
     Pie,
     Library(&'a str, &'a [&'a str]),
 }
@@ -167,10 +171,16 @@ fn inspect(file: &[u8], machine: u16, image: Image<'_>) -> Check {
             }
             return Ok(());
         }
+        Image::Static => (None, [].as_slice()),
         Image::Pie => (None, LIBS.as_slice()),
         Image::Library(name, imports) => (Some(name), imports),
     };
-    if !stack || !relro || interp != name.is_none() || (interp && (!tls || !entry_in_code)) {
+    let program = name.is_none();
+    if !stack
+        || !relro
+        || interp != matches!(image, Image::Pie)
+        || (program && (!tls || !entry_in_code))
+    {
         return Err("invalid stack, RELRO, interpreter or TLS".into());
     }
     let (addr, table) = table.ok_or("missing DYNAMIC")?;
@@ -264,21 +274,22 @@ pub fn mixed(clang: &Path, rustc: &Path, dir: &Path, target: &str, machine: u16)
             return Err(format!("Rust runtime differs: {name}"));
         }
     }
-    output(
-        Command::new(clang.with_file_name("clang++"))
-            .arg(format!("--target={target}"))
-            .arg("--sysroot")
-            .arg(root)
-            .args(["-std=c++20", "mixed.cpp"])
-            .arg(dir.join("probe.o"))
-            .arg("-o")
-            .arg(&exe),
-    )?;
-    inspect(
-        &fs::read(exe).map_err(|e| e.to_string())?,
-        machine,
-        Image::Pie,
-    )
+    for (options, image) in [(&[][..], Image::Static), (&["-pie"][..], Image::Pie)] {
+        output(
+            Command::new(clang.with_file_name("clang++"))
+                .arg(format!("--target={target}"))
+                .arg("--sysroot")
+                .arg(&root)
+                .args(options)
+                .args(["-std=c++20", "mixed.cpp"])
+                .arg(dir.join("probe.o"))
+                .arg("-o")
+                .arg(&exe),
+        )?;
+        inspect(&fs::read(&exe).map_err(|e| e.to_string())?, machine, image)
+            .map_err(|e| format!("linked with {options:?}: {e}"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -330,6 +341,17 @@ mod tests {
         tags[1] = (21, 0);
         tags[3] = (0x6ffffffb, 1);
         assert!(check(&tags).is_err());
+    }
+
+    #[test]
+    fn a_static_program_names_no_library() {
+        let strings = b"libc.so\0";
+        let check = |tags: &[(u64, u64)]| dynamic(&entries(tags), strings, None, &[]);
+        assert!(check(&[(21, 0), (0x6ffffffb, 0x08000000), (0, 0)]).is_ok());
+        assert!(check(&[(1, 0), (0x6ffffffb, 0x08000000), (0, 0)]).is_err());
+        assert!(check(&[(14, 0), (0x6ffffffb, 0x08000000), (0, 0)]).is_err());
+        assert!(check(&[(30, 8), (0x6ffffffb, 0x08000001), (0, 0)]).is_err());
+        assert!(check(&[(21, 0), (0, 0)]).is_err());
     }
 
     #[test]

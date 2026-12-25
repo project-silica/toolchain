@@ -4,7 +4,6 @@ use std::{fs, path::Path, process::Command};
 const LOADER: &str = "ld-silica.so";
 const LIBS: [&str; 4] = ["libc.so", "libc++.so.1", "libc++abi.so.1", "libunwind.so.1"];
 
-// Each edge is checked, including the root loader's empty import list.
 const RUNTIMES: [(&str, &[&str]); 5] = [
     (LOADER, &[]),
     ("libc.so", &[LOADER]),
@@ -24,7 +23,6 @@ fn bytes(data: &[u8], offset: u64, size: u64) -> Result<&[u8], String> {
         .ok_or_else(|| "truncated ELF".into())
 }
 
-// Fields below are read only from fixed-size ELF64 records.
 fn word(record: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(record[at..at + 8].try_into().unwrap())
 }
@@ -72,8 +70,7 @@ fn dynamic(table: &[u8], strings: &[u8], name: Option<&str>, expected: &[&str]) 
             14 if soname.is_none() => soname = Some(string(strings, value)?),
             30 if flags.is_none() => flags = Some(value),
             0x6ffffffb if flags1.is_none() => flags1 = Some(value),
-            21 if name.is_none() && value == 0 => (), // DT_DEBUG in the PIE
-            // Standard tables, relocations, init/fini and GNU hash/RELACOUNT.
+            21 if name.is_none() && value == 0 => (),
             2..=13 | 16..=20 | 23..=28 | 32..=33 | 0x6ffffef5 | 0x6ffffff9 => (),
             tag => return Err(format!("unexpected dynamic tag {tag:#x}")),
         }
@@ -102,8 +99,6 @@ enum Image<'a> {
     Library(&'a str, &'a [&'a str]),
 }
 
-// Follow program headers like the loader. Section headers may be stripped or
-// point to a different table from the one used at runtime.
 fn inspect(file: &[u8], machine: u16, image: Image<'_>) -> Check {
     let h = bytes(file, 0, 64)?;
     let elf_type = if matches!(image, Image::Task) { 2 } else { 3 };

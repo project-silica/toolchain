@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Assemble only the host bootstrap tools and their target libraries.
-# A verified archive digest and attestation are required before unpacking
-# a release. Inventory checks here detect installation or packaging errors.
 set -euo pipefail
 export LC_ALL=C
 ci=$(cd "$(dirname "$0")" && pwd -P)

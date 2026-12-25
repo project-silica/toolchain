@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The signed object must describe every installed byte and link.
 set -euo pipefail
 ci=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d)
@@ -46,9 +45,6 @@ mkfifo "$sdk/fifo"
 reject fifo
 echo 'SDK inventory tests passed'
 
-# A passing total cannot substitute for a missing test. Check each
-# architecture, and reject a failure, a skip or duplicate results, and the
-# other architecture's.
 verify() { awk -v arch="$1" -f "$ci/guests.awk" "$2"; }
 for arch in amd64 aarch64; do
   for test in hosted_{std_net,std,c,net,fault.{declined,inherited,breakpoint}} \
@@ -75,7 +71,6 @@ for wrong in "amd64 aarch64" "aarch64 amd64" "all amd64" "'' amd64"; do
 done
 echo 'SDK guest report tests passed'
 
-# What the SDK's programs need from the machine is checked by name.
 mkdir -p "$tmp/host/llvm-silica/bin" "$tmp/host/native-rust/current/lib"
 cc=${CC:-cc}
 lib() { echo 'int f(void) { return 0; }' | "$cc" -shared -fPIC -Wl,-soname,"$2" -x c - -o "$1"; }

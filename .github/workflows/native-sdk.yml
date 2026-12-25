@@ -1,0 +1,125 @@
+name: Build the SDK that runs on Silica
+on:
+  workflow_dispatch:
+    inputs:
+      workshop:
+        description: Full workshop main commit whose os pins the published toolchain
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: native-sdk-${{ inputs.workshop }}
+  cancel-in-progress: false
+env:
+  WORKSHOP_REVISION: ${{ inputs.workshop }}
+jobs:
+  llvm:
+    name: Build Clang and LLD for ${{ matrix.arch }}
+    if: github.repository == 'project-silica/toolchain' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, aarch64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./ci/native.sh llvm ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: llvm-${{ matrix.arch }}
+          path: llvm-${{ matrix.arch }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+  sdk:
+    name: Build rustc and Cargo for ${{ matrix.arch }}
+    needs: llvm
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, aarch64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: llvm-${{ matrix.arch }}
+      - run: ./ci/native.sh sdk ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: silica-sdk-${{ matrix.arch }}
+          path: silica-sdk-${{ matrix.arch }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  guest:
+    name: Build programs inside Silica on ${{ matrix.arch }}
+    needs: sdk
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, aarch64]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: silica-sdk-${{ matrix.arch }}
+      - run: ./ci/native.sh guest ${{ matrix.arch }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sdk-guest-logs-${{ matrix.arch }}
+          path: workshop/target/logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: Attest and publish the verified SDK
+    needs: guest
+    if: github.repository == 'project-silica/toolchain' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: silica-sdk-*
+          merge-multiple: true
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: silica-sdk-*.tar.zst
+          create-storage-record: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        shell: bash
+        run: |
+          set -u
+          [[ $WORKSHOP_REVISION =~ ^[0-9a-f]{40}$ ]]
+          sha256sum silica-sdk-{amd64,aarch64}.tar.zst | tee SHA256SUMS
+          for archive in silica-sdk-{amd64,aarch64}.tar.zst; do
+            gh attestation verify "$archive" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --deny-self-hosted-runners --source-digest "$GITHUB_SHA" --source-ref refs/heads/main \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native-sdk.yml"
+          done
+          cp "$BUNDLE" provenance.jsonl
+          gh release create "sdk-$WORKSHOP_REVISION" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "SDK on Silica for $WORKSHOP_REVISION" \
+            --notes "Compilers that run on Silica, built from project-silica/workshop@$WORKSHOP_REVISION." \
+            silica-sdk-{amd64,aarch64}.tar.zst SHA256SUMS provenance.jsonl

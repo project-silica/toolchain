@@ -78,3 +78,13 @@ tar --zstd --no-same-owner --same-permissions -C "$dir" -xf "$archive"
 
 The unpacked files stay in the private directory. This verification
 leaves the active rustup toolchain and installed sysroots in place.
+
+## The SDK that runs on Silica
+
+`native-sdk.yml` builds `rustc`, Cargo, Clang, LLD and `silica-sdk` as
+programs of Silica for AMD64 and Arm64. Dispatch it on toolchain main with a
+workshop main commit whose `os` pins a published toolchain. It builds LLVM,
+then Rust, then runs the `native_sdk` guest: inside Silica the SDK compiles
+Rust and C++, a kernel, a driver, an app and Cargo, and what it makes must
+equal what the build host makes, byte for byte. Only then a separate job
+attests both archives and publishes them as `sdk-` and the workshop commit.

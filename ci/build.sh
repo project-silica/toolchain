@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# One stage per clean hosted runner, with no release or OIDC permissions.
 set -euo pipefail
 stage=${1:?build stage}
 ci=$(cd "$(dirname "$0")" && pwd -P)
@@ -26,12 +25,8 @@ else
 fi
 sudo apt-get update -qq -o Acquire::Retries=3
 sudo apt-get install -qq -y --no-install-recommends "${pkgs[@]}"
-# Keep the initial compiler and Cargo explicit, including in workspaces
-# without a rust-toolchain.toml. Rust's own stage zero comes from src/stage0.
 channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' system/rust-toolchain.toml)
 rustup toolchain install "${channel:?missing bootstrap channel}" --profile minimal --component rust-src,clippy,rustfmt,llvm-tools
-# Miri exists in nightly Rust only: the one os names, or the workspace's own
-# where that is a nightly.
 nightly=$(sed -n 's/^nightly *= *"\([^"]*\)".*/\1/p' os/manifest.toml)
 rustup toolchain install "${nightly:-$channel}" --profile minimal --component rust-src,miri
 rustup override set "$channel"
@@ -48,8 +43,6 @@ host_llvm() {
 case "$stage" in
   core)
     host_llvm llvm-core
-    # Ninja's graph includes headers and generated files. Transfer their
-    # sub-second mtimes together, without the checkout's repository data.
     tar --format=pax --zstd --exclude=llvm-project/.git \
       -cf "$base/core.tar.zst" target/llvm-build llvm-project
     ;;
@@ -63,7 +56,6 @@ case "$stage" in
     tar --zstd -xf "$base/frontend.tar.zst"
     ./tools/toolchain.sh --skip-llvm --arch all
     ./tools/pin.sh --toolchain --check
-    # The installed compiler must stand alone. Reclaim its build tree before packing.
     test "$ws" = "${GITHUB_WORKSPACE:?}/workshop"
     rm -rf "$ws/target/rust-build"
     "$ci/sdk.sh" create "$ws" "$base/bundle"

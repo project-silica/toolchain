@@ -1,5 +1,3 @@
-# Read results.tsv from a single fresh test run of `arch`. Counts alone can hide
-# a missing guest when an unrelated check is added to the same suite.
 BEGIN {
     FS = "\t"
     if (arch != "amd64" && arch != "aarch64") {

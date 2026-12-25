@@ -7,7 +7,7 @@ jobs:
     name: check / pre-merge
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: shellcheck ci/*.sh
@@ -15,3 +15,5 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --offline --all-targets -- -D warnings
       - run: cargo test --locked --offline
+  rules:
+    uses: project-silica/.github/.github/workflows/rules.yml@main

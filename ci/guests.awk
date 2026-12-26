@@ -6,7 +6,7 @@ BEGIN {
         exit
     }
     suite = "system." arch
-    split("hosted_std_net hosted_std hosted_c hosted_net hosted_fault.declined " \
+    split("hosted_std_net hosted_std hosted_c hosted_net hosted_growth hosted_fault.declined " \
           "hosted_fault.inherited hosted_fault.breakpoint toolchain_macros " \
           "toolchain_search_paths toolchain_cmake toolchain_build toolchain_elf " \
           "toolchain_cxx_dyn toolchain_c_static_pie toolchain_zero_cap " \

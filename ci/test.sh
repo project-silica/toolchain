@@ -47,7 +47,7 @@ echo 'SDK inventory tests passed'
 
 verify() { awk -v arch="$1" -f "$ci/guests.awk" "$2"; }
 for arch in amd64 aarch64; do
-  for test in hosted_{std_net,std,c,net,fault.{declined,inherited,breakpoint}} \
+  for test in hosted_{std_net,std,c,net,growth,fault.{declined,inherited,breakpoint}} \
       toolchain_{macros,search_paths,cmake,build,elf,cxx_dyn,c_static_pie,zero_cap,idlc,process,pkgmake,sdk}; do
     printf 'pass\tsystem.%s\t%s\t\n' "$arch" "$test"
   done >"$tmp/results.$arch"

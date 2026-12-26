@@ -1,6 +1,6 @@
 #![no_std]
 #![no_main]
-#[unsafe(no_mangle)]
+#[no_mangle]
 pub extern "C" fn _start() -> ! {
     loop {
         core::hint::spin_loop()

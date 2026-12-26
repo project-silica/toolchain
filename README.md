@@ -90,6 +90,19 @@ and what it makes must equal what the build host makes, byte for byte. Only then
 separate job attests both archives and publishes them as `sdk-` and the workshop
 commit.
 
+`cargosource` makes the Cargo that the guest builds. `gather` puts Cargo's
+sources, the crate `libc`, the crates that Silica changes and every published
+crate of the lock file into one tree that needs no network. `build` builds that
+tree on the host. The guest builds the same tree and compares the two programs.
+
+```sh
+tree=$PWD/target/cargo-source
+./tools/patched-crates.sh rust/src/tools/cargo/silica/Cargo.lock "$tree/crates"
+cd toolchain
+cargo run --locked --offline --bin cargosource -- gather \
+  ../rust/src/tools/cargo ../mlibc/crates/libc "$tree"
+```
+
 ## How the workflows get their sources
 
 A workflow checks out this repository and, beside it, the workshop at the commit

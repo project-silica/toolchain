@@ -19,7 +19,7 @@ case "$mode" in
     for arch in "${archs[@]}"; do
       cp -a --reflink=auto "$ws/target/sysroot-$arch-projectsilica-silica" "$sdk/"
     done
-    cp "$ws/bootstrap.pins" "$sdk/bootstrap.pins"
+    cp "$ws/workspace.toml" "$sdk/workspace.toml"
     echo "$revision" >"$sdk/WORKSHOP"
     {
       for repo in os idl kernel system .github toolchain llvm-project mlibc rust; do
@@ -31,7 +31,7 @@ case "$mode" in
     ;;
   check)
     "$ci/inventory.sh" "$sdk" | cmp - "$root/INVENTORY"
-    cmp "$ws/bootstrap.pins" "$sdk/bootstrap.pins"
+    cmp "$ws/workspace.toml" "$sdk/workspace.toml"
     echo "$revision" | cmp - "$sdk/WORKSHOP"
     for repo in os idl kernel system .github toolchain llvm-project mlibc rust; do
       printf '%s ' "$repo"

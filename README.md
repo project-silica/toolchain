@@ -43,7 +43,7 @@ then build both hosted targets and the freestanding RISC-V libraries.
 
 ```sh
 ./bootstrap.sh --toolchain
-./tools/pin.sh --toolchain --check
+./tools/pin.sh --group toolchain --check
 ./tools/toolchain.sh --arch all
 ./tools/test.sh --fresh --arch all --guest hosted --guest toolchain
 ```

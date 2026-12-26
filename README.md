@@ -105,7 +105,8 @@ cargo run --locked --offline --bin cargosource -- gather \
 
 ## How the workflows get their sources
 
-A workflow checks out this repository and, beside it, the workshop at the commit
-it was started with. `ci/workspace.sh` refuses a commit that is not on the
-workshop's main, clones every repository at its pin and checks all of them.
+A workflow checks out this repository and, beside it, a workspace at the commit
+of the workshop it was started with. The shared action `workspace` of `.github`
+refuses a commit that is not on the workshop's main, clones every repository at
+its pin and checks all of them.
 The scripts in `ci/` work in the workspace they are given.

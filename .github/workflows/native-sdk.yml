@@ -28,8 +28,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/workshop
+      - uses: project-silica/.github/actions/workspace@main
         with:
+          repo: toolchain
+          ws: workshop
           revision: ${{ inputs.workshop }}
       - run: ./ci/native.sh llvm workshop ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -52,8 +54,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/workshop
+      - uses: project-silica/.github/actions/workspace@main
         with:
+          repo: toolchain
+          ws: workshop
           revision: ${{ inputs.workshop }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -79,8 +83,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/workshop
+      - uses: project-silica/.github/actions/workspace@main
         with:
+          repo: toolchain
+          ws: workshop
           revision: ${{ inputs.workshop }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

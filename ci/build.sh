@@ -3,35 +3,19 @@ set -euo pipefail
 stage=${1:?build stage}
 ci=$(cd "$(dirname "$0")" && pwd -P)
 base=$PWD
-ws=$base/workshop
+ws=$(cd "${2:?workspace to build in}" && pwd -P)
 test "${GITHUB_REPOSITORY:?}" = project-silica/toolchain
 test "${GITHUB_REF:?}" = refs/heads/main
 test "$(git rev-parse HEAD)" = "${GITHUB_SHA:?}"
-[[ ${WORKSHOP_REVISION:?} =~ ^[0-9a-f]{40}$ ]] || { echo 'expected a full workshop commit' >&2; exit 1; }
-git clone --quiet --single-branch --branch main --no-tags --no-checkout https://github.com/project-silica/workshop.git "$ws"
 cd "$ws"
-git merge-base --is-ancestor "$WORKSHOP_REVISION" refs/remotes/origin/main
-git checkout --quiet --detach "$WORKSHOP_REVISION"
-./bootstrap.sh --toolchain
 test "$(git -C toolchain rev-parse HEAD)" = "$GITHUB_SHA"
-./tools/pin.sh --group toolchain --check
 df -h .
-pkgs=(cmake ninja-build zstd jq)
 if [ "$stage" = guests ]; then
-  arch=${2:?architecture of the guests}
-  pkgs+=(qemu-system qemu-system-gui ovmf qemu-efi-aarch64 mtools socat swtpm dosfstools exfatprogs e2fsprogs xorriso)
+  arch=${3:?architecture of the guests}
+  "$ci/host.sh" guests
 else
-  pkgs+=(clang-18 lld-18 zlib1g-dev libzstd-dev)
+  "$ci/host.sh" llvm
 fi
-sudo apt-get update -qq -o Acquire::Retries=3
-sudo apt-get install -qq -y --no-install-recommends "${pkgs[@]}"
-channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' system/rust-toolchain.toml)
-rustup toolchain install "${channel:?missing bootstrap channel}" --profile minimal --component rust-src,clippy,rustfmt,llvm-tools
-nightly=$(sed -n 's/^nightly *= *"\([^"]*\)".*/\1/p' workspace.toml)
-rustup toolchain install "${nightly:-$channel}" --profile minimal --component rust-src,miri
-rustup override set "$channel"
-rustc -vV
-cargo -V
 export SILICA_MEMORY_MAX=12G
 host_llvm() {
   clang-18 --version
@@ -48,14 +32,14 @@ case "$stage" in
     ;;
   frontend)
     tar --zstd -xf "$base/core.tar.zst"
-    ./tools/pin.sh --group toolchain --check
+    ./tools/pin.sh --group core --group toolchain --check
     host_llvm llvm
     tar --zstd -cf "$base/frontend.tar.zst" target/llvm-silica
     ;;
   sdk)
     tar --zstd -xf "$base/frontend.tar.zst"
     ./tools/toolchain.sh --skip-llvm --arch all
-    ./tools/pin.sh --group toolchain --check
+    ./tools/pin.sh --group core --group toolchain --check
     test "$ws" = "${GITHUB_WORKSPACE:?}/workshop"
     rm -rf "$ws/target/rust-build"
     "$ci/sdk.sh" create "$ws" "$base/bundle"
@@ -72,5 +56,5 @@ case "$stage" in
     ;;
   *) echo "unknown stage $stage" >&2; exit 2 ;;
 esac
-./tools/pin.sh --group toolchain --check
+./tools/pin.sh --group core --group toolchain --check
 df -h .

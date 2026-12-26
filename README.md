@@ -43,7 +43,7 @@ then build both hosted targets and the freestanding RISC-V libraries.
 
 ```sh
 ./bootstrap.sh --toolchain
-./tools/pin.sh --group toolchain --check
+./tools/pin.sh --group core --group toolchain --check
 ./tools/toolchain.sh --arch all
 ./tools/test.sh --fresh --arch all --guest hosted --guest toolchain
 ```
@@ -83,8 +83,16 @@ leaves the active rustup toolchain and installed sysroots in place.
 
 `native-sdk.yml` builds `rustc`, Cargo, Clang, LLD and `silica-sdk` as
 programs of Silica for AMD64 and Arm64. Dispatch it on toolchain main with a
-workshop main commit whose `os` pins a published toolchain. It builds LLVM,
-then Rust, then runs the `native_sdk` guest: inside Silica the SDK compiles
-Rust and C++, a kernel, a driver, an app and Cargo, and what it makes must
-equal what the build host makes, byte for byte. Only then a separate job
-attests both archives and publishes them as `sdk-` and the workshop commit.
+workshop main commit whose `workspace.toml` names a published compiler built from
+the `rust` it pins. It builds LLVM, then Rust, then runs the `native_sdk` guest:
+inside Silica the SDK compiles Rust and C++, a kernel, a driver, an app and Cargo,
+and what it makes must equal what the build host makes, byte for byte. Only then a
+separate job attests both archives and publishes them as `sdk-` and the workshop
+commit.
+
+## How the workflows get their sources
+
+A workflow checks out this repository and, beside it, the workshop at the commit
+it was started with. `ci/workspace.sh` refuses a commit that is not on the
+workshop's main, clones every repository at its pin and checks all of them.
+The scripts in `ci/` work in the workspace they are given.

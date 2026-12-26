@@ -85,3 +85,31 @@ prog "$tmp/libtheirs.so.2"
 if "$ci/needs.sh" "$tmp/host" 2>"$tmp/error"; then echo 'accepted a library of the build machine' >&2; exit 1; fi
 grep -q 'llvm-silica/bin/tool needs libtheirs.so.2' "$tmp/error"
 echo 'SDK library tests passed'
+
+workshop=$tmp/workshop
+git init -q -b main "$workshop"
+mkdir "$workshop/tools"
+for tool in bootstrap tools/pin; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$tool" "$tmp/called" >"$workshop/$tool.sh"
+  chmod +x "$workshop/$tool.sh"
+done
+commit() {
+  git -C "$workshop" -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false commit -q --allow-empty -m "$1"
+  git -C "$workshop" rev-parse HEAD
+}
+landed=$(commit landed)
+git -C "$workshop" update-ref refs/remotes/origin/main "$landed"
+"$ci/workspace.sh" "$workshop" "$landed"
+aside=$(commit aside)
+refused() {
+  if "$ci/workspace.sh" "$workshop" "$1" 2>"$tmp/error" || ! grep -q "$2" "$tmp/error"; then
+    echo "not refused because it $2: $1: $(cat "$tmp/error")" >&2
+    exit 1
+  fi
+}
+refused "$aside" 'is not on main'
+refused "$landed" 'is at'
+refused main 'is not a full commit'
+refused "${landed:0:39}" 'is not a full commit'
+cmp "$tmp/called" - <<<$'bootstrap --toolchain\ntools/pin --group core --group toolchain --check'
+echo 'workspace tests passed'

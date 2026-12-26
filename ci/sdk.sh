@@ -21,22 +21,12 @@ case "$mode" in
     done
     cp "$ws/workspace.toml" "$sdk/workspace.toml"
     echo "$revision" >"$sdk/WORKSHOP"
-    {
-      for repo in os idl kernel system .github toolchain llvm-project mlibc rust; do
-        printf '%s ' "$repo"
-        git -C "$ws/$repo" rev-parse HEAD
-      done
-    } >"$sdk/SOURCES"
     "$ci/inventory.sh" "$sdk" >"$root/INVENTORY"
     ;;
   check)
     "$ci/inventory.sh" "$sdk" | cmp - "$root/INVENTORY"
     cmp "$ws/workspace.toml" "$sdk/workspace.toml"
     echo "$revision" | cmp - "$sdk/WORKSHOP"
-    for repo in os idl kernel system .github toolchain llvm-project mlibc rust; do
-      printf '%s ' "$repo"
-      git -C "$ws/$repo" rev-parse HEAD
-    done | cmp - "$sdk/SOURCES"
     ;;
   *) echo "expected create or check" >&2; exit 2 ;;
 esac
